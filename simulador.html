@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<title>Simulador EGEL Medicina</title>
+
+<style>
+/* =======================
+   ESTILOS GENERALES
+======================= */
+body {
+    font-family: Arial, sans-serif;
+    background: #f4f6f8;
+    margin: 0;
+    padding: 20px;
+}
+.container {
+    max-width: 900px;
+    margin: auto;
+    background: #ffffff;
+    padding: 20px;
+    border-radius: 8px;
+}
+h1, h2 {
+    text-align: center;
+}
+button {
+    padding: 10px 15px;
+    margin: 5px;
+    cursor: pointer;
+}
+.hidden {
+    display: none;
+}
+.timer {
+    font-weight: bold;
+    color: #b30000;
+}
+.correct { color: green; }
+.incorrect { color: red; }
+.area-critical { color: red; }
+.area-risk { color: orange; }
+.area-ok { color: green; }
+</style>
+</head>
+
+<body>
+<div class="container">
+
+<h1>Simulador EGEL Medicina</h1>
+
+<!-- =======================
+     CONFIGURACIÓN INICIAL
+======================= -->
+<div id="config">
+    <h2>Configuración</h2>
+    <label>
+        Modo:
+        <select id="mode">
+            <option value="practice">Práctica</option>
+            <option value="exam">Examen</option>
+        </select>
+    </label>
+    <br><br>
+    <label>
+        Idioma:
+        <select id="language">
+            <option value="es">Español</option>
+            <option value="en">English</option>
+        </select>
+    </label>
+    <br><br>
+    <button onclick="startSimulator()">Iniciar</button>
+</div>
+
+<!-- =======================
+     CRONÓMETRO
+======================= -->
+<div id="timerContainer" class="hidden">
+    Tiempo restante: <span id="timer" class="timer"></span>
+</div>
+
+<!-- =======================
+     ÁREA DE PREGUNTAS
+======================= -->
+<div id="questionContainer" class="hidden">
+    <h2 id="questionText"></h2>
+    <div id="options"></div>
+    <button onclick="nextQuestion()">Siguiente</button>
+    <div id="feedback"></div>
+</div>
+
+<!-- =======================
+     RESULTADOS
+======================= -->
+<div id="results" class="hidden">
+    <h2>Resultados</h2>
+    <p id="globalScore"></p>
+    <div id="areaScores"></div>
+</div>
+
+</div>
+
+<script>
+/* =======================
+   BANCO DE PREGUNTAS
+======================= */
+const questions = [
+{
+    area: "Medicina Interna",
+    es: {
+        text: "Paciente con FA no anticoagulada y disnea súbita. Diagnóstico más probable:",
+        options: ["IAM", "TEP", "Neumonía", "Edema pulmonar"],
+        answer: 1
+    },
+    en: {
+        text: "Patient with non-anticoagulated AF and sudden dyspnea. Most likely diagnosis:",
+        options: ["MI", "PE", "Pneumonia", "Pulmonary edema"],
+        answer: 1
+    }
+},
+{
+    area: "Pediatría",
+    es: {
+        text: "Lactante con evacuaciones en jalea de grosella. Diagnóstico:",
+        options: ["Gastroenteritis", "Invaginación", "Apendicitis", "Íleo"],
+        answer: 1
+    },
+    en: {
+        text: "Infant with currant jelly stools. Diagnosis:",
+        options: ["Gastroenteritis", "Intussusception", "Appendicitis", "Ileus"],
+        answer: 1
+    }
+}
+];
+
+/* =======================
+   VARIABLES GLOBALES
+======================= */
+let currentQuestion = 0;
+let answers = [];
+let timer;
+let timeLeft = 600; // 10 minutos
+let mode, language;
+
+/* =======================
+   INICIO DEL SIMULADOR
+======================= */
+function startSimulator() {
+    mode = document.getElementById("mode").value;
+    language = document.getElementById("language").value;
+
+    document.getElementById("config").classList.add("hidden");
+    document.getElementById("questionContainer").classList.remove("hidden");
+
+    if (mode === "exam") {
+        document.getElementById("timerContainer").classList.remove("hidden");
+        startTimer();
+    }
+
+    loadQuestion();
+}
+
+/* =======================
+   CRONÓMETRO
+======================= */
+function startTimer() {
+    updateTimer();
+    timer = setInterval(() => {
+        timeLeft--;
+        updateTimer();
+        if (timeLeft <= 0) {
+            clearInterval(timer);
+            finishExam();
+        }
+    }, 1000);
+}
+
+function updateTimer() {
+    document.getElementById("timer").textContent = timeLeft + " s";
+}
+
+/* =======================
+   CARGAR PREGUNTA
+======================= */
+function loadQuestion() {
+    const q = questions[currentQuestion][language];
+    document.getElementById("questionText").textContent = q.text;
+
+    const optionsDiv = document.getElementById("options");
+    optionsDiv.innerHTML = "";
+
+    q.options.forEach((opt, i) => {
+        const btn = document.createElement("button");
+        btn.textContent = opt;
+        btn.onclick = () => selectAnswer(i);
+        optionsDiv.appendChild(btn);
+    });
+
+    document.getElementById("feedback").innerHTML = "";
+}
+
+/* =======================
+   RESPUESTA
+======================= */
+function selectAnswer(index) {
+    answers[currentQuestion] = index;
+
+    if (mode === "practice") {
+        const correct = questions[currentQuestion][language].answer;
+        const feedback = document.getElementById("feedback");
+        if (index === correct) {
+            feedback.innerHTML = "<p class='correct'>Correcto</p>";
+        } else {
+            feedback.innerHTML = "<p class='incorrect'>Incorrecto</p>";
+        }
+    }
+}
+
+/* =======================
+   SIGUIENTE
+======================= */
+function nextQuestion() {
+    currentQuestion++;
+    if (currentQuestion >= questions.length) {
+        finishExam();
+    } else {
+        loadQuestion();
+    }
+}
+
+/* =======================
+   FINALIZAR EXAMEN
+======================= */
+function finishExam() {
+    clearInterval(timer);
+    document.getElementById("questionContainer").classList.add("hidden");
+    document.getElementById("timerContainer").classList.add("hidden");
+    document.getElementById("results").classList.remove("hidden");
+
+    calculateResults();
+}
+
+/* =======================
+   CALIFICACIÓN
+======================= */
+function calculateResults() {
+    let correct = 0;
+    let areaStats = {};
+
+    questions.forEach((q, i) => {
+        if (!areaStats[q.area]) {
+            areaStats[q.area] = { correct: 0, total: 0 };
+        }
+        areaStats[q.area].total++;
+        if (answers[i] === q[language].answer) {
+            correct++;
+            areaStats[q.area].correct++;
+        }
+    });
+
+    document.getElementById("globalScore").textContent =
+        "Puntaje global: " + Math.round((correct / questions.length) * 100) + "%";
+
+    const areaDiv = document.getElementById("areaScores");
+    areaDiv.innerHTML = "<h3>Desempeño por área</h3>";
+
+    for (let area in areaStats) {
+        const percent = Math.round(
+            (areaStats[area].correct / areaStats[area].total) * 100
+        );
+        let cls = "area-ok";
+        if (percent < 50) cls = "area-critical";
+        else if (percent < 70) cls = "area-risk";
+
+        areaDiv.innerHTML +=
+            `<p class="${cls}">${area}: ${percent}%</p>`;
+    }
+}
+</script>
+</body>
+</html>
